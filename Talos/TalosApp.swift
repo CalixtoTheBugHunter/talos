@@ -27,9 +27,10 @@ struct TalosApp: App {
     /// shipped with this build. Loads the selected project's records.
     @State private var monitorViewModel = MonitorCostViewModel(priceTable: .shipped)
     /// Bumped when the database opens and when a session is recorded — the
-    /// events the Monitor reloads on, in place of a timer.
+    /// events the Monitor and Chat History reload on, in place of a timer.
     /// https://github.com/CalixtoTheBugHunter/talos/wiki/Foundations-States-and-Feedback#nothing-polls
     @State private var monitorReloadToken = 0
+    @State private var chatHistoryViewModel = ChatHistoryViewModel()
     @State private var isSessionConsoleTranscriptPresented = false
     /// `nil` until the local database has opened — the one real entry point
     /// the session composition root needs. Absent rather than defaulted on
@@ -55,6 +56,9 @@ struct TalosApp: App {
                 monitorViewModel: monitorViewModel,
                 monitorReloadToken: monitorReloadToken,
                 monitorRecords: monitorRecordsLoader,
+                chatHistoryViewModel: chatHistoryViewModel,
+                chatHistoryPage: chatHistoryPageLoader,
+                chatHistoryTranscript: chatHistoryTranscriptLoader,
                 deniedActionNoticeCenter: deniedActionNoticeCenter,
                 navigation: navigation,
                 isSessionConsolePresented: $isSessionConsoleTranscriptPresented
@@ -99,6 +103,7 @@ struct TalosApp: App {
                     isPresented: $isSessionConsoleTranscriptPresented
                 )
                 TalosAppUITestSeeding.seedMonitorCost(navigation: navigation)
+                TalosAppUITestSeeding.seedChatHistory(navigation: navigation)
             }
             // Persist the window's frame under the user's control: SwiftUI's
             // implicit restoration is unreliable for a single `Window`, so the
@@ -227,6 +232,34 @@ struct TalosApp: App {
         }
     }
 
+    /// Chat History's page and transcript loaders: the UI-test seed when one is
+    /// set, otherwise the local database — or a failure while it is not open.
+    private var chatHistoryPageLoader: ChatHistoryView.PageLoader {
+        if let seed = TalosAppUITestSeeding.chatHistorySeedPageLoader {
+            return seed
+        }
+        let database = sessionComposer?.database
+        return { root, query, limit, cursor in
+            guard let database else { throw MonitorDatabaseUnavailableError() }
+            return try await SessionComposer.chatHistoryPage(
+                database: database, projectRoot: root, query: query, limit: limit, after: cursor
+            )
+        }
+    }
+
+    private var chatHistoryTranscriptLoader: ChatHistoryView.TranscriptLoader {
+        if let seed = TalosAppUITestSeeding.chatHistorySeedTranscriptLoader {
+            return seed
+        }
+        let database = sessionComposer?.database
+        return { root, sessionID in
+            guard let database else { throw MonitorDatabaseUnavailableError() }
+            return try await SessionComposer.chatHistoryTranscript(
+                database: database, projectRoot: root, sessionID: sessionID
+            )
+        }
+    }
+
     /// Opens the one local SQLite database every session record and gated
     /// decision is written to, applying every migration in the order each
     /// schema's own comment declares, then hands it to a fresh
@@ -242,7 +275,8 @@ struct TalosApp: App {
                     GatedDecisionLogSchema.migration,
                     SessionTranscriptSchema.migration,
                     SessionRecordsSchema.cacheTokenColumnsMigration,
-                    SessionRecordsSchema.overheadSourcesMigration
+                    SessionRecordsSchema.overheadSourcesMigration,
+                    SessionHistorySchema.migration
                 ]
             )
             let composer = SessionComposer(

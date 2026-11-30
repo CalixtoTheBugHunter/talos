@@ -19,6 +19,9 @@ struct AppShellView: View {
     let monitorViewModel: MonitorCostViewModel
     let monitorReloadToken: Int
     let monitorRecords: @Sendable (URL, DateInterval) async throws -> [StoredSessionRecord]
+    let chatHistoryViewModel: ChatHistoryViewModel
+    let chatHistoryPage: ChatHistoryView.PageLoader
+    let chatHistoryTranscript: ChatHistoryView.TranscriptLoader
     let deniedActionNoticeCenter: DeniedActionNoticeCenter
     @Bindable var navigation: ShellNavigationModel
     @Binding var isSessionConsolePresented: Bool
@@ -120,6 +123,20 @@ struct AppShellView: View {
                     }
                 },
                 loadRecords: monitorRecords
+            )
+        case .chatHistory:
+            // https://github.com/CalixtoTheBugHunter/talos/wiki/Essential-Tools#chat-history-management
+            ChatHistoryView(
+                viewModel: chatHistoryViewModel,
+                projectRoot: navigation.selectedProjectRoot,
+                reloadToken: monitorReloadToken,
+                onChooseProject: {
+                    if let url = ContentView.chooseProjectFolder() {
+                        navigation.selectedProjectRoot = url
+                    }
+                },
+                loadPage: chatHistoryPage,
+                loadTranscript: chatHistoryTranscript
             )
         default:
             PlaceholderSurfaceView(surface: navigation.selectedSurface)
