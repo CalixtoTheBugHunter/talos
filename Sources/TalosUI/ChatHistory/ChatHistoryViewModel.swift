@@ -66,8 +66,10 @@ public final class ChatHistoryViewModel {
         next != nil
     }
 
-    /// Whether a "Load More" is in flight, so the control can say so.
+    /// Whether a "Load more" is in flight, so the control can say so.
     public private(set) var isLoadingMore = false
+    /// Whether a reload is running behind rows still shown from the last one.
+    public private(set) var isRefreshing = false
     /// Set when the next page could not be read; the rows already shown stay.
     public private(set) var loadMoreFailed = false
     private var next: SessionHistoryCursor?
@@ -86,30 +88,46 @@ public final class ChatHistoryViewModel {
     public func showEmpty(_ reason: ChatHistoryEmptyReason) {
         generation += 1
         next = nil
+        isRefreshing = false
         state = .empty(reason)
     }
 
     /// Loads the first page for `filter`. Moves through Loading to Ready,
     /// Empty, or Failed; a load superseded by a newer one leaves the state to it.
+    /// Reloading the same project keeps its rows shown and sets
+    /// ``isRefreshing`` instead, so each search keystroke does not blank the list.
     public func load(projectName: String, filter: ChatHistoryFilter, from provider: ChatHistoryPageProvider) async {
         generation += 1
         let current = generation
+        let keepsRows = if case .ready = state {
+            projectName == self.projectName
+        } else {
+            false
+        }
         self.projectName = projectName
         loadedQuery = filter.query
-        next = nil
         loadMoreFailed = false
-        state = .loading
+        isRefreshing = keepsRows
+        if !keepsRows {
+            next = nil
+            state = .loading
+        }
         do {
             let page = try await provider(filter.query, Self.pageSize, nil)
             guard current == generation, !Task.isCancelled else { return }
+            isRefreshing = false
             next = page.next
             let rows = page.records.map(row(for:))
             state = rows.isEmpty ? .empty(filter.isNarrowed ? .noMatches : .noSessions) : .ready(rows)
         } catch is MonitorNotATalosProjectError {
             guard current == generation, !Task.isCancelled else { return }
+            isRefreshing = false
+            next = nil
             state = .empty(.notATalosProject)
         } catch {
             guard current == generation, !Task.isCancelled else { return }
+            isRefreshing = false
+            next = nil
             state = .failed(Self.failedCopy)
         }
     }
@@ -117,7 +135,7 @@ public final class ChatHistoryViewModel {
     /// Appends the next page to the rows shown. A failure keeps the rows
     /// already shown and sets ``loadMoreFailed`` rather than failing the surface.
     public func loadMore(from provider: ChatHistoryPageProvider) async {
-        guard let cursor = next, !isLoadingMore, case let .ready(rows) = state else { return }
+        guard let cursor = next, !isLoadingMore, !isRefreshing, case let .ready(rows) = state else { return }
         let current = generation
         isLoadingMore = true
         defer { isLoadingMore = false }

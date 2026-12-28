@@ -148,6 +148,10 @@ struct SessionHistoryQueryTests {
         for text in ["\"unterminated", "a AND", "-x", "NEAR(", "col:value", "*"] {
             #expect(try await Self.page(store, SessionHistoryQuery(searchText: text)).records.isEmpty)
         }
+        // The same syntax around a word that is there still finds it.
+        for text in ["\"plain", "-plain", "text*", "(plain text)"] {
+            #expect(try await Self.page(store, SessionHistoryQuery(searchText: text)).records.count == 1)
+        }
     }
 
     @Test("Search reads the full-text index and listing reads the project index, never a table scan")
@@ -175,17 +179,18 @@ struct SessionHistoryQueryTests {
     @Test("A deleted session is gone from search and from the index's own storage")
     func deletionRemovesSessionFromSearch() async throws {
         let database = try await Self.temporaryDatabase()
-        let doomed = Self.record(transcript: [.output("unique-phrase-zebra\n")])
-        try await Self.write([doomed], to: database)
+        let doomed = Self.record(transcript: [.output("the zebrasecret was here\n")])
+        let kept = Self.record(transcript: [.output("an ordinary session\n")])
+        try await Self.write([doomed, kept], to: database)
         let store = SQLiteSessionRecordStore(database: database)
-        #expect(try await Self.page(store, SessionHistoryQuery(searchText: "zebra")).records.count == 1)
-        #expect(try await Self.indexBlocks(containing: "zebra", in: database) > 0)
+        #expect(try await Self.page(store, SessionHistoryQuery(searchText: "zebrasecret")).records.count == 1)
+        #expect(try await Self.indexBlocks(containing: "zebrasecret", in: database) > 0)
 
         try await store.delete(doomed.id)
 
-        #expect(try await Self.page(store, SessionHistoryQuery(searchText: "zebra")).records.isEmpty)
+        #expect(try await Self.page(store, SessionHistoryQuery(searchText: "zebrasecret")).records.isEmpty)
         // A tombstone would pass the MATCH above with the term still stored.
-        #expect(try await Self.indexBlocks(containing: "zebra", in: database) == 0)
+        #expect(try await Self.indexBlocks(containing: "zebrasecret", in: database) == 0)
     }
 
     /// How many of the index's own storage blocks hold `term`'s bytes.

@@ -16,6 +16,7 @@ public struct ChatHistoryView: View {
     private let projectRoot: URL?
     private let reloadToken: Int
     private let onChooseProject: () -> Void
+    private let onOpenSessions: () -> Void
     private let loadPage: PageLoader
     private let loadTranscript: TranscriptLoader
     @State private var selectedRow: ChatHistoryRow.ID?
@@ -31,6 +32,7 @@ public struct ChatHistoryView: View {
         projectRoot: URL?,
         reloadToken: Int,
         onChooseProject: @escaping () -> Void,
+        onOpenSessions: @escaping () -> Void,
         loadPage: @escaping PageLoader,
         loadTranscript: @escaping TranscriptLoader
     ) {
@@ -38,6 +40,7 @@ public struct ChatHistoryView: View {
         self.projectRoot = projectRoot
         self.reloadToken = reloadToken
         self.onChooseProject = onChooseProject
+        self.onOpenSessions = onOpenSessions
         self.loadPage = loadPage
         self.loadTranscript = loadTranscript
     }
@@ -118,18 +121,35 @@ public struct ChatHistoryView: View {
                     pickers
                 }
             }
-            TextField("Search session content", text: $viewModel.filter.searchText)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel("Search session content")
-                .accessibilityHint("Shows only sessions whose output or tool calls contain every word")
+            HStack {
+                TextField("Search session content", text: $viewModel.filter.searchText)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Search session content")
+                    .accessibilityHint("Shows only sessions whose output or tool calls contain every word")
+                refreshIndicator
+            }
         }
         .padding()
+    }
+
+    /// Always laid out and only shown while a reload runs behind the rows, so
+    /// typing does not shift the field.
+    private var refreshIndicator: some View {
+        HStack {
+            ProgressView()
+                .controlSize(.small)
+                .accessibilityHidden(true)
+            Text(verbatim: "Updating results")
+                .foregroundStyle(.secondary)
+        }
+        .opacity(viewModel.isRefreshing ? 1 : 0)
+        .accessibilityHidden(!viewModel.isRefreshing)
     }
 
     private var projectControls: some View {
         HStack {
             Text(verbatim: projectRoot.map { "Project: \($0.lastPathComponent)" } ?? "No project chosen")
-            Button("Choose Project Folder…", action: onChooseProject)
+            Button("Choose project folder…", action: onChooseProject)
                 .accessibilityHint("Chooses the project Chat History, the Monitor, and Sessions show")
         }
     }
@@ -185,39 +205,6 @@ public struct ChatHistoryView: View {
         }
     }
 
-    @ViewBuilder
-    private func emptyState(_ reason: ChatHistoryEmptyReason) -> some View {
-        switch reason {
-        case .noProject:
-            ContentUnavailableView {
-                Label("No project chosen", systemImage: "clock.arrow.circlepath")
-            } description: {
-                Text(verbatim: "Choose a project folder to browse and search its recorded sessions.")
-            } actions: {
-                Button("Choose Project Folder…", action: onChooseProject)
-            }
-        case .notATalosProject:
-            ContentUnavailableView(
-                "This folder is not a Talos project yet",
-                systemImage: "clock.arrow.circlepath",
-                description: Text(verbatim: "It has no .talos/ directory, so it has run no sessions. "
-                    + "Start one from Sessions.")
-            )
-        case .noSessions:
-            ContentUnavailableView(
-                "No sessions recorded yet",
-                systemImage: "clock.arrow.circlepath",
-                description: Text(verbatim: "Sessions this project runs appear here, newest first.")
-            )
-        case .noMatches:
-            ContentUnavailableView(
-                "No matching sessions",
-                systemImage: "magnifyingglass",
-                description: Text(verbatim: "No session matches these filters and search words.")
-            )
-        }
-    }
-
     /// Arrow keys move through rows; Return or a double-click opens one, and
     /// VoiceOver offers the same as a named action on each row.
     /// https://github.com/CalixtoTheBugHunter/talos/wiki/Foundations-Interaction-and-Keyboard#no-mouse-only-paths
@@ -244,7 +231,7 @@ public struct ChatHistoryView: View {
 
     private var listFooter: some View {
         HStack {
-            Button("Open Transcript") { open(selectedRow) }
+            Button("Open transcript") { open(selectedRow) }
                 .disabled(selectedRow == nil)
                 .accessibilityHint("Opens the selected session's transcript")
             Spacer()
@@ -255,10 +242,10 @@ public struct ChatHistoryView: View {
                     Text(verbatim: ChatHistoryViewModel.loadMoreFailedCopy)
                 }
             } else if viewModel.hasMore, let projectRoot {
-                Button(viewModel.isLoadingMore ? "Loading…" : "Load More Sessions") {
+                Button(viewModel.isLoadingMore ? "Loading…" : "Load more sessions") {
                     Task { await viewModel.loadMore(from: pageProvider(projectRoot)) }
                 }
-                .disabled(viewModel.isLoadingMore)
+                .disabled(viewModel.isLoadingMore || viewModel.isRefreshing)
             }
         }
         .padding()
@@ -281,9 +268,47 @@ public struct ChatHistoryView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: row.accessibilityLabel))
-        .accessibilityAction(named: Text("Open Transcript")) {
+        .accessibilityAction(named: Text("Open transcript")) {
             selectedRow = row.id
             openedRow = row
+        }
+    }
+}
+
+private extension ChatHistoryView {
+    @ViewBuilder
+    func emptyState(_ reason: ChatHistoryEmptyReason) -> some View {
+        switch reason {
+        case .noProject:
+            ContentUnavailableView {
+                Label("No project chosen", systemImage: "clock.arrow.circlepath")
+            } description: {
+                Text(verbatim: "Choose a project folder to browse and search its recorded sessions.")
+            } actions: {
+                Button("Choose project folder…", action: onChooseProject)
+            }
+        case .notATalosProject:
+            ContentUnavailableView {
+                Label("This folder is not a Talos project yet", systemImage: "clock.arrow.circlepath")
+            } description: {
+                Text(verbatim: "It has no .talos/ directory, so it has run no sessions. Start one from Sessions.")
+            } actions: {
+                Button("Go to Sessions", action: onOpenSessions)
+            }
+        case .noSessions:
+            ContentUnavailableView {
+                Label("No sessions recorded yet", systemImage: "clock.arrow.circlepath")
+            } description: {
+                Text(verbatim: "Sessions this project runs appear here, newest first.")
+            } actions: {
+                Button("Go to Sessions", action: onOpenSessions)
+            }
+        case .noMatches:
+            ContentUnavailableView(
+                "No matching sessions",
+                systemImage: "magnifyingglass",
+                description: Text(verbatim: "No session matches these filters and search words.")
+            )
         }
     }
 }

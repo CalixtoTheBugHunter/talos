@@ -135,6 +135,7 @@ struct AppShellView: View {
                         navigation.selectedProjectRoot = url
                     }
                 },
+                onOpenSessions: { navigation.selectedSurface = .sessions },
                 loadPage: chatHistoryPage,
                 loadTranscript: chatHistoryTranscript
             )

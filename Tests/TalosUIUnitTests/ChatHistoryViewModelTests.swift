@@ -194,6 +194,36 @@ struct ChatHistoryViewModelTests {
 
         #expect(Self.rows(viewModel).map(\.id) == [current.id])
     }
+
+    /// Loading on every search keystroke would blank the list the user is
+    /// narrowing, so a reload keeps the rows and says it is updating them.
+    @Test("A new search keeps the rows shown and marks them updating until its results arrive")
+    func searchReloadKeepsRowsUntilResultsArrive() async {
+        let viewModel = ChatHistoryViewModel()
+        let gate = Gate()
+        let shown = Self.record()
+        let found = Self.record()
+        await viewModel.load(
+            projectName: "talos",
+            filter: ChatHistoryFilter(),
+            from: Self.provider(SessionHistoryPage(records: [shown], next: nil))
+        )
+
+        let search = Task {
+            await viewModel.load(projectName: "talos", filter: ChatHistoryFilter(searchText: "deploy")) { _, _, _ in
+                await gate.wait()
+                return SessionHistoryPage(records: [found], next: nil)
+            }
+        }
+        await gate.waitUntilEntered()
+        #expect(Self.rows(viewModel).map(\.id) == [shown.id])
+        #expect(viewModel.isRefreshing)
+
+        await gate.open()
+        await search.value
+        #expect(Self.rows(viewModel).map(\.id) == [found.id])
+        #expect(!viewModel.isRefreshing)
+    }
 }
 
 /// Holds a provider call until the test opens it.
