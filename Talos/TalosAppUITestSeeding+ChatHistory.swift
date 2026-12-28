@@ -74,6 +74,7 @@ extension TalosAppUITestSeeding {
     private static let seededDuration: TimeInterval = 42
     private static let seededInput = 1200
     private static let seededOutput = 300
+    private static let seededLongTranscriptLines = 120
 
     /// A `let`, so the page and transcript loaders see the same session ids.
     private static let seededHistorySessions: [SeededHistorySession] = {
@@ -89,11 +90,13 @@ extension TalosAppUITestSeeding {
                     model: "global.anthropic.claude-opus-5"
                 )
             ),
+            // Long enough to overflow the window, so the seed exercises a
+            // transcript taller than the screen.
             entries: [
                 .output("Reading the deployment notes.\n"),
-                .toolCall(id: "seed-edit", name: "Edit", targets: ["NOTES.md"]),
-                .output("Updated the notes.\n")
-            ],
+                .toolCall(id: "seed-edit", name: "Edit", targets: ["NOTES.md"])
+            ] + (1 ... seededLongTranscriptLines).map { .output("Checked deployment step \($0).\n") }
+                + [.output("Updated the notes.\n")],
             decisions: [StoredGatedDecisionEntry(
                 id: 1,
                 project: seededProject,

@@ -34,6 +34,10 @@ struct ChatHistoryTranscriptView: View {
         case failed
     }
 
+    /// The floor `ContentView` and the Session Console declare.
+    private static let minimumWidth: CGFloat = 420
+    private static let minimumHeight: CGFloat = 260
+
     @State private var phase: Phase = .loading
     /// Replaying a stored transcript is not new output, so nothing is announced
     /// — the user reads it by navigating, as any other text.
@@ -45,6 +49,15 @@ struct ChatHistoryTranscriptView: View {
             Divider()
             content
         }
+        // Under `.contentMinSize` the window's minimum comes from content, so
+        // without this floor a long transcript grows the window past the screen.
+        .frame(
+            minWidth: Self.minimumWidth,
+            maxWidth: .infinity,
+            minHeight: Self.minimumHeight,
+            maxHeight: .infinity,
+            alignment: .topLeading
+        )
         .navigationTitle("Chat History")
         .task(id: row.id) {
             phase = .loading
