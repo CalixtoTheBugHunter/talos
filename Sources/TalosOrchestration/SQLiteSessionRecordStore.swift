@@ -198,13 +198,7 @@ public actor SQLiteSessionRecordStore: SessionRecordWriter {
     ) async throws -> [StoredSessionRecord] {
         let rows = try await database.query(
             """
-            SELECT r.id, r.sub_function, r.agent_name, r.outcome, r.started_at, r.duration,
-                   r.tool_call_count, r.approval_count, r.denial_count, r.retry_count,
-                   r.token_overhead_ratio, r.resume_token,
-                   t.input_tokens, t.output_tokens, t.model, t.unavailable_reason,
-                   t.agent_version, t.cache_creation_tokens, t.cache_read_tokens
-            FROM session_records r
-            LEFT JOIN session_token_records t ON t.session_id = r.id
+            \(Self.recordSelect)
             WHERE r.project_id = ? AND r.started_at >= ? AND r.started_at <= ?
             ORDER BY r.started_at ASC;
             """,
@@ -233,7 +227,19 @@ public actor SQLiteSessionRecordStore: SessionRecordWriter {
         )
     }
 
-    /// The `records(project:from:to:)` `SELECT` list, in order — named so a
+    /// The `SELECT … FROM` every record query shares, so ``storedRecord(from:project:)``
+    /// decodes one column order. `r` is `session_records`, `t` its token row.
+    static let recordSelect = """
+    SELECT r.id, r.sub_function, r.agent_name, r.outcome, r.started_at, r.duration,
+           r.tool_call_count, r.approval_count, r.denial_count, r.retry_count,
+           r.token_overhead_ratio, r.resume_token,
+           t.input_tokens, t.output_tokens, t.model, t.unavailable_reason,
+           t.agent_version, t.cache_creation_tokens, t.cache_read_tokens
+    FROM session_records r
+    LEFT JOIN session_token_records t ON t.session_id = r.id
+    """
+
+    /// ``recordSelect``'s columns, in order — named so a
     /// row's positional `DatabaseValue`s are indexed by name rather than by
     /// a bare number nobody can trace back to a column. The trailing columns
     /// come from the left-joined `session_token_records`, so all are nullable:
@@ -245,7 +251,7 @@ public actor SQLiteSessionRecordStore: SessionRecordWriter {
         case cacheCreationTokens, cacheReadTokens
     }
 
-    private static func storedRecord(
+    static func storedRecord(
         from row: [DatabaseValue],
         project: ProjectIdentifier
     ) throws -> StoredSessionRecord {

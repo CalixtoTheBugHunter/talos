@@ -93,6 +93,40 @@ struct MigrationRunnerTests {
         #expect(try await Set(recovered.tableNames()) == ["exampleSessions", "exampleTokenRecords"])
     }
 
+    /// FTS5's shadow tables are SQLite's index storage, not records, so only
+    /// the virtual table itself is held to the `project_id` rule.
+    @Test("A full-text virtual table carrying project_id passes; its shadow tables are not checked")
+    func fullTextTableWithProjectIDIsAccepted() async throws {
+        let url = Self.temporaryDatabaseURL()
+        let search = Migration(
+            version: 2,
+            name: "create a search index",
+            sql: "CREATE VIRTUAL TABLE exampleSearch USING fts5(text, project_id UNINDEXED);"
+        )
+        let database = try await Database(url: url, migrations: [Self.exampleSchema, search])
+        #expect(try await database.userVersion() == 2)
+    }
+
+    /// Skipping shadow tables must not exempt the virtual table itself — the
+    /// regression this guards is a search index holding rows with no project.
+    @Test("A full-text virtual table without project_id is still rejected")
+    func fullTextTableWithoutProjectIDIsRejected() async throws {
+        let url = Self.temporaryDatabaseURL()
+        let search = Migration(
+            version: 1,
+            name: "create a search index missing project_id",
+            sql: "CREATE VIRTUAL TABLE unscopedSearch USING fts5(text);"
+        )
+
+        var caughtError: DatabaseError?
+        do {
+            _ = try await Database(url: url, migrations: [search])
+        } catch let error as DatabaseError {
+            caughtError = error
+        }
+        #expect(caughtError == .missingProjectID(table: "unscopedSearch"))
+    }
+
     @Test("Out-of-order migration versions are rejected")
     func outOfOrderVersionsAreRejected() async throws {
         let url = Self.temporaryDatabaseURL()

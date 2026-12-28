@@ -253,10 +253,16 @@ public actor Database {
         return sqlite3_column_int(statement, 0)
     }
 
+    /// Ordinary and virtual tables. A virtual table's `shadow` tables (FTS5's
+    /// `_data`, `_idx`, …) are SQLite's own index storage, not records, and
+    /// cannot carry a column of ours.
     private static func rawTableNames(_ connection: OpaquePointer?) throws -> [String] {
         var statement: OpaquePointer?
         defer { sqlite3_finalize(statement) }
-        let sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%';"
+        let sql = """
+        SELECT name FROM pragma_table_list
+        WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite_%';
+        """
         guard sqlite3_prepare_v2(connection, sql, -1, &statement, nil) == SQLITE_OK else {
             throw DatabaseError.execFailed(message: rawLastErrorMessage(connection))
         }
