@@ -281,6 +281,9 @@ public struct ChatHistoryView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: row.accessibilityLabel))
-        .accessibilityAction(named: Text("Open Transcript")) { openedRow = row }
+        .accessibilityAction(named: Text("Open Transcript")) {
+            selectedRow = row.id
+            openedRow = row
+        }
     }
 }

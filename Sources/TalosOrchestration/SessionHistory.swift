@@ -4,14 +4,14 @@ import TalosProjectLibrary
 
 /// The full-text index Chat History searches, and the indexes a large history
 /// is listed through. The search table is external-content over
-/// `session_transcript_entries`, kept in step by triggers, so it stores no
-/// second copy of the text — and deleting a session's rows, including by the
-/// schema's own cascade, removes them from the index too: "Deletion is real
-/// deletion".
+/// `session_transcript_entries`, kept in step by triggers, so deleting a
+/// session's rows, including by the schema's own cascade, removes them from
+/// the index too: "Deletion is real deletion".
 /// https://github.com/CalixtoTheBugHunter/talos/wiki/Essential-Tools#chat-history-management
 public enum SessionHistorySchema {
-    /// Transcript rows are insert-only, so no update trigger exists. The
-    /// `rebuild` indexes every row recorded before this migration.
+    /// Transcript rows are insert-only, so no update trigger exists. Without
+    /// `secure-delete`, FTS5 deletes by tombstone and the deleted terms stay in
+    /// `_data` until a merge. The `rebuild` indexes rows recorded earlier.
     public static let migration = Migration(
         version: SessionRecordsSchema.overheadSourcesMigration.version + 1,
         name: "create session history search index",
@@ -20,6 +20,7 @@ public enum SessionHistorySchema {
             text, tool_name, tool_targets, project_id UNINDEXED,
             content = 'session_transcript_entries', content_rowid = 'id'
         );
+        INSERT INTO session_transcript_search (session_transcript_search, rank) VALUES ('secure-delete', 1);
         CREATE TRIGGER session_transcript_search_insert AFTER INSERT ON session_transcript_entries BEGIN
             INSERT INTO session_transcript_search (rowid, text, tool_name, tool_targets, project_id)
             VALUES (new.id, new.text, new.tool_name, new.tool_targets, new.project_id);

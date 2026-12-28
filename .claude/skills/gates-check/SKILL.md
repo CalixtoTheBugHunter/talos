@@ -144,7 +144,9 @@ change to a row is not always the obvious one:
 | Adds a bundled asset or fixture | Bundle size | Including test fixtures shipped in the app target rather than the test one |
 
 A change that can move a row and offers no measurement has not met this rule. "It should be
-negligible" is the sentence that spends a budget.
+negligible" is the sentence that spends a budget. For a row CI does not measure, the PR's evidence is
+the one [Decision 106](https://github.com/CalixtoTheBugHunter/talos/wiki/Decision-Log#engineering-decisions)
+names; the figure itself is recorded at the pre-release check.
 
 ---
 

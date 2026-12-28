@@ -172,22 +172,30 @@ struct SessionHistoryQueryTests {
         #expect(!steps.contains { $0.hasPrefix("SCAN r") || $0.hasPrefix("SCAN t") })
     }
 
-    @Test("A deleted session is gone from search too — nothing is kept around in the index")
+    @Test("A deleted session is gone from search and from the index's own storage")
     func deletionRemovesSessionFromSearch() async throws {
         let database = try await Self.temporaryDatabase()
         let doomed = Self.record(transcript: [.output("unique-phrase-zebra\n")])
         try await Self.write([doomed], to: database)
         let store = SQLiteSessionRecordStore(database: database)
         #expect(try await Self.page(store, SessionHistoryQuery(searchText: "zebra")).records.count == 1)
+        #expect(try await Self.indexBlocks(containing: "zebra", in: database) > 0)
 
         try await store.delete(doomed.id)
 
         #expect(try await Self.page(store, SessionHistoryQuery(searchText: "zebra")).records.isEmpty)
-        // The index itself holds no term for it, not merely no joinable row.
-        let indexed = try await database.query(
-            "SELECT rowid FROM session_transcript_search WHERE session_transcript_search MATCH 'zebra';"
+        // A tombstone would pass the MATCH above with the term still stored.
+        #expect(try await Self.indexBlocks(containing: "zebra", in: database) == 0)
+    }
+
+    /// How many of the index's own storage blocks hold `term`'s bytes.
+    private static func indexBlocks(containing term: String, in database: Database) async throws -> Int64 {
+        let rows = try await database.query(
+            "SELECT count(*) FROM session_transcript_search_data WHERE instr(block, CAST(? AS BLOB)) > 0;",
+            bindings: [.text(term)]
         )
-        #expect(indexed.isEmpty)
+        guard case let .int(count) = rows.first?.first else { return -1 }
+        return count
     }
 
     @Test("Sessions recorded before the index existed are searchable once it is added")
