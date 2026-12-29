@@ -46,11 +46,16 @@ struct SessionDeletionTests {
         )
     }
 
-    private static func count(_ store: Database, _ table: String, column: String, _ id: UUID) async throws -> Int64 {
-        let rows = try await store.query(
+    private struct NonIntegerCount: Error {
+        let table: String
+    }
+
+    /// Throws rather than returning a sentinel, which would make `!rowsRemain` pass vacuously.
+    private static func count(_ database: Database, _ table: String, column: String, _ id: UUID) async throws -> Int64 {
+        let rows = try await database.query(
             "SELECT count(*) FROM \(table) WHERE \(column) = ?;", bindings: [.text(id.uuidString)]
         )
-        guard case let .int(count) = rows.first?.first else { return -1 }
+        guard case let .int(count) = rows.first?.first else { throw NonIntegerCount(table: table) }
         return count
     }
 

@@ -215,9 +215,10 @@ public actor SQLiteSessionRecordStore: SessionRecordWriter {
         }
     }
 
-    /// Deletes `ids` within `project` in one statement, which SQLite applies
-    /// atomically with its `ON DELETE CASCADE` — never a second statement this
-    /// store could skip. `gated_decision_log` has no foreign key and is kept.
+    /// Deletes `ids` within `project` in one statement, which SQLite applies atomically with its
+    /// `ON DELETE CASCADE` — never a second statement this store could skip. `gated_decision_log`
+    /// has no foreign key and is kept. `VACUUM` runs after the commit, so a throw from it means
+    /// the sessions are already gone but the space was not reclaimed.
     /// "Nothing is soft-deleted, and the database space is reclaimed."
     /// https://github.com/CalixtoTheBugHunter/talos/wiki/Essential-Tools#chat-history-management
     public func delete(_ ids: [SessionRecord.ID], project: ProjectIdentifier) async throws {
