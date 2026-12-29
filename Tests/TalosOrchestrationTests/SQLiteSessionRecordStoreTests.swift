@@ -102,7 +102,7 @@ struct SQLiteSessionRecordStoreTests {
         #expect(found.isEmpty)
     }
 
-    /// "Deletion is real deletion, including the associated token records."
+    /// "only then are the sessions, their transcripts, and their token records deleted."
     /// https://github.com/CalixtoTheBugHunter/talos/wiki/Essential-Tools#chat-history-management
     @Test("Deleting a session removes it and its token records")
     func deletingASessionRemovesItsTokenRecords() async throws {
@@ -114,7 +114,7 @@ struct SQLiteSessionRecordStoreTests {
         #expect(try await database.rowCount(table: "session_records") == 1)
         #expect(try await database.rowCount(table: "session_token_records") == 1)
 
-        try await store.delete(record.id)
+        try await store.delete([record.id], project: record.project)
 
         #expect(try await database.rowCount(table: "session_records") == 0)
         #expect(try await database.rowCount(table: "session_token_records") == 0)
@@ -308,7 +308,7 @@ struct SQLiteSessionRecordStoreTests {
         await store.write(record)
         #expect(try await database.rowCount(table: "session_overhead_sources") == 2)
 
-        try await store.delete(record.id)
+        try await store.delete([record.id], project: record.project)
 
         #expect(try await database.rowCount(table: "session_overhead_sources") == 0)
     }

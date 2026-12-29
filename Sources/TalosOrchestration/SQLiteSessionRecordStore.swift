@@ -6,8 +6,7 @@ import TalosProjectLibrary
 /// Where session records live on disk: two tables, `session_records` and
 /// `session_token_records`, the latter cascading on delete — the exact shape
 /// already proven generically by `MigrationRunnerTests`, applied to the real
-/// schema. "Deletion is real deletion, including the associated token
-/// records. Nothing is soft-deleted and kept around."
+/// schema. "Nothing is soft-deleted, and the database space is reclaimed."
 /// https://github.com/CalixtoTheBugHunter/talos/wiki/Essential-Tools#chat-history-management
 public enum SessionRecordsSchema {
     /// The first migration any Talos database applies — nothing else has
@@ -216,15 +215,19 @@ public actor SQLiteSessionRecordStore: SessionRecordWriter {
         }
     }
 
-    /// "Deleting a session really deletes it and its token records." The
-    /// dependent `session_token_records` and `session_transcript_entries` rows
-    /// are removed by the schema's own `ON DELETE CASCADE`, never by a second
-    /// statement this store could skip.
-    public func delete(_ id: SessionRecord.ID) async throws {
+    /// Deletes `ids` within `project` in one statement, which SQLite applies
+    /// atomically with its `ON DELETE CASCADE` — never a second statement this
+    /// store could skip. `gated_decision_log` has no foreign key and is kept.
+    /// "Nothing is soft-deleted, and the database space is reclaimed."
+    /// https://github.com/CalixtoTheBugHunter/talos/wiki/Essential-Tools#chat-history-management
+    public func delete(_ ids: [SessionRecord.ID], project: ProjectIdentifier) async throws {
+        guard !ids.isEmpty else { return }
+        let placeholders = Array(repeating: "?", count: ids.count).joined(separator: ", ")
         try await database.run(
-            "DELETE FROM session_records WHERE id = ?;",
-            bindings: [.text(id.uuidString)]
+            "DELETE FROM session_records WHERE project_id = ? AND id IN (\(placeholders));",
+            bindings: [.text(project.rawValue)] + ids.map { .text($0.uuidString) }
         )
+        try await database.vacuum()
     }
 
     /// The `SELECT … FROM` every record query shares, so ``storedRecord(from:project:)``

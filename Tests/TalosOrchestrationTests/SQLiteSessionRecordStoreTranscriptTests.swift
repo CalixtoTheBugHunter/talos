@@ -104,8 +104,7 @@ struct SQLiteSessionRecordStoreTranscriptTests {
         #expect(found.first?.resumeToken == nil)
     }
 
-    /// "Deletion is real deletion, including the associated token records" —
-    /// the same guarantee extends to the transcript.
+    /// "only then are the sessions, their transcripts, and their token records deleted."
     /// https://github.com/CalixtoTheBugHunter/talos/wiki/Essential-Tools#chat-history-management
     @Test("Deleting a session removes its transcript entries")
     func deletingASessionRemovesItsTranscriptEntries() async throws {
@@ -116,7 +115,7 @@ struct SQLiteSessionRecordStoreTranscriptTests {
         await store.write(record)
         #expect(try await database.rowCount(table: "session_transcript_entries") == 1)
 
-        try await store.delete(record.id)
+        try await store.delete([record.id], project: record.project)
 
         #expect(try await database.rowCount(table: "session_transcript_entries") == 0)
     }
