@@ -38,7 +38,7 @@ struct AgentAdapterRegistryTests {
     /// The name is matched exactly. A near-miss in a hand-written file is a
     /// failure the user can see, not a silent fallback to something else.
     @Test("A name that differs in case or spelling does not resolve")
-    func aNameThatDiffersDoesNotResolve() throws {
+    func aNameThatDiffersDoesNotResolve() {
         var registry = AgentAdapterRegistry()
         registry.register("some-agent-cli") { FakeAdapter() }
 

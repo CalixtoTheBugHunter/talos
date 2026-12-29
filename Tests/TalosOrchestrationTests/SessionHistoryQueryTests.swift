@@ -6,8 +6,8 @@ import TalosProjectLibrary
 import Testing
 
 /// Chat History's store query: "Browse, search, resume, export, and delete
-/// sessions" and "**Deletion is real deletion**… Nothing is soft-deleted and
-/// kept around."
+/// sessions" and "Nothing is soft-deleted, and the database space is
+/// reclaimed."
 /// https://github.com/CalixtoTheBugHunter/talos/wiki/Essential-Tools#chat-history-management
 @Suite("Session history query")
 struct SessionHistoryQueryTests {
@@ -186,7 +186,7 @@ struct SessionHistoryQueryTests {
         #expect(try await Self.page(store, SessionHistoryQuery(searchText: "zebrasecret")).records.count == 1)
         #expect(try await Self.indexBlocks(containing: "zebrasecret", in: database) > 0)
 
-        try await store.delete(doomed.id)
+        try await store.delete([doomed.id], project: Self.project)
 
         #expect(try await Self.page(store, SessionHistoryQuery(searchText: "zebrasecret")).records.isEmpty)
         // A tombstone would pass the MATCH above with the term still stored.

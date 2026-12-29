@@ -220,7 +220,7 @@ struct AgentProcessTests {
     /// nothing: the same event stream, and different things to tell the user.
     /// https://github.com/CalixtoTheBugHunter/talos/wiki/Foundations-States-and-Feedback#errors
     @Test("A process that cannot start throws instead of reporting an empty run")
-    func aProcessThatCannotStartThrows() async throws {
+    func aProcessThatCannotStartThrows() async {
         let process = AgentProcess(
             executablePath: "/nonexistent/agent-cli",
             configuration: TestLaunch.configuration()

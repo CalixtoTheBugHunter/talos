@@ -6,7 +6,7 @@ import TalosProjectLibrary
 /// is listed through. The search table is external-content over
 /// `session_transcript_entries`, kept in step by triggers, so deleting a
 /// session's rows, including by the schema's own cascade, removes them from
-/// the index too: "Deletion is real deletion".
+/// the index too: "Nothing is soft-deleted".
 /// https://github.com/CalixtoTheBugHunter/talos/wiki/Essential-Tools#chat-history-management
 public enum SessionHistorySchema {
     /// Transcript rows are insert-only, so no update trigger exists. Without

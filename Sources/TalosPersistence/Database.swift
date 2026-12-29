@@ -21,6 +21,8 @@ public actor Database {
     /// not already run.
     ///
     /// - `PRAGMA foreign_keys = ON` — foreign keys are enforced.
+    /// - `PRAGMA secure_delete = ON` — deleted content is zeroed on commit.
+    ///   The system default is FAST, which can leave it on freed pages.
     /// - Migrations run in ascending `version` order and only those with a
     ///   `version` greater than the database's current `PRAGMA user_version`
     ///   are applied — forward-only, and a fresh (empty) database starts at
@@ -45,6 +47,7 @@ public actor Database {
 
         do {
             try Self.rawExec(handle, "PRAGMA foreign_keys = ON;")
+            try Self.rawExec(handle, "PRAGMA secure_delete = ON;")
         } catch {
             sqlite3_close(handle)
             throw error
@@ -70,6 +73,12 @@ public actor Database {
     /// schema-controlled text only, never user-supplied input.
     public func execute(_ sql: String) throws {
         try Self.rawExec(connection, sql)
+    }
+
+    /// Rebuilds the file so freed pages are returned and the file shrinks.
+    /// Cannot run inside a transaction.
+    public func vacuum() throws {
+        try Self.rawExec(connection, "VACUUM;")
     }
 
     /// Runs `sql` with `bindings` bound to its `?` placeholders, in order.
