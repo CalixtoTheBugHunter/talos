@@ -134,7 +134,7 @@ struct MCPConfigurationResolverTests {
     }
 
     @Test("A missing secret throws rather than resolving to an empty value")
-    func aMissingSecretThrows() throws {
+    func aMissingSecretThrows() {
         let reference = SecretReference(keychainName: "test-\(UUID().uuidString)")
         let agent = AgentDeclaration(
             name: "claude-code",

@@ -134,7 +134,7 @@ struct KeychainSecretAccessorTests {
     }
 
     @Test("A denied authorization prevents the write from ever reaching the Keychain")
-    func deniedAuthorizationPreventsTheWrite() throws {
+    func deniedAuthorizationPreventsTheWrite() {
         let denying = DenyingAuthorizer()
         let allowing = KeychainSecretAccessor(authorizer: AllowingAuthorizer())
         let reference = Self.freshReference()
